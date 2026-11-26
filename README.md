@@ -12,5 +12,5 @@ To recreate the Conda environment:
 
 ```bash
 conda env create -f environment.yml
-conda activate ctmc-particle-filtering
+conda activate ctmc-smc
 ```
