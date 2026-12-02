@@ -150,7 +150,26 @@ def get_rw_all_state_p_initial_config(*, J: int, p: int = 1, n: int = None):
 
 def compute_transition_prob_matrix(lams, n: int, delta_t: float):
     """ Computes the matrix exponential of delta_t * lams_to_gen(lams). """
-    return expm(delta_t * lams_to_gen(lams))
+    if n < 20:
+        return expm(delta_t * lams_to_gen(lams))
+    else:
+        raise NotImplementedError(
+            "scipy.linalg.expm seems to have issues computing the matrix "
+            "exponential when n >= 20, at least in the case where the "
+            "generator is very sparse, such as with the generators of the "
+            "Ehrenfest CTMC."
+        )
+
+
+def compute_transition_prob_matrix_alt(lams, n: int, delta_t: float):
+    """ Alternative computation of the matrix exponential of
+        delta_t * lams_to_gen(lams). Is an approximation.
+    """
+    A = delta_t * lams_to_gen(lams)
+    return (
+        np.eye(n) + A + np.linalg.matrix_power(A, 2)/2 +
+        np.linalg.matrix_power(A, 3)/6 + np.linalg.matrix_power(A, 4)/24
+    )
 
 
 def get_cat_dist(P_k, y_i):

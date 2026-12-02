@@ -27,7 +27,7 @@ def map_num_to_letter(num: int) -> str:
 
 
 def apply_font_sizes(fig, font_size, tick_font_size):
-    """ Given fig, change all its font sizes according to
+    """ Given fig, change (almost) all its font sizes according to
         font_size and tick_font_size.
     """
     for ax in fig.axes:

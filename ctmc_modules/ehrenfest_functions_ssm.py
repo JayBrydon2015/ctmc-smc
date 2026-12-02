@@ -31,6 +31,15 @@ from ctmc_modules.functions import (
 #### EHRENFEST FUNCTIONS ####
 
 
+def get_nu_k(k, K, omega, V):
+    """
+    Returns the rate at k at which gas molecules transition from one
+    box to another (nu_k). V==V_A if nu_k==nu_k^{(A \to B)}; V==V_B if
+    nu_k==nu_k^{(B \to A)}.
+    """
+    return omega / V(k, K)
+
+
 def run_particle_filter_bv(*,
         ehrenfest_ssm,
         data,

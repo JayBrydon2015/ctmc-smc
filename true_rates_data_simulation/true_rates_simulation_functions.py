@@ -14,6 +14,8 @@ from scipy.special import expit
 
 from ctmc_modules.functions import gen_to_lams
 
+from ctmc_modules.ehrenfest_functions_ssm import get_nu_k
+
 
 #### CONSTANT RATES ####
 
@@ -72,46 +74,42 @@ def simulate_sigmoid_and_abrupt_rates(*,
 #### PAPER SS2: EHRENFEST MODEL ####
 
 
-def simulate_ehrenfest_rates(
-        get_a_to_b_rate, get_b_to_a_rate, M: int, K: int
+def get_true_volumes(K, V_A, V_B):
+    """ Returns the true box volumes over time. """
+    return [
+        np.array([V_A(k, K), V_B(k, K)]).reshape(1, -1)
+        for k in range(K)
+    ]
+
+
+def simulate_ehrenfest_rates(*,
+        omega, V_A, V_B, L: int, K: int
     ):
+    """
+    Simulate transition rates over time for the CTMC in the Ehrenfest
+    simulation study.
     
-    n = M + 1
+    Inputs
+    ------
+    omega: [\omega^{A \to B}, \omega^{B \to A}], ndarray of shape (2,).
+    V_A: function to get volume of Box A at k.
+    V_B: similar to above, but for Box B.
+    L: number of gas molecules.
+    K: number of steps (k = 1, ..., K).
+    """
+    
+    n = L + 1
     true_rates = []
     
     for k in range(K):
         
         A_k = np.zeros((n, n))
         
-        for i in range(n): # i = 0, 1, ..., M
+        for i in range(n): # i = 0, 1, ..., L
             if i >= 1:
-                A_k[i, i-1] = i * get_a_to_b_rate(k, K)
-            if i < M:
-                A_k[i, i+1] = (M-i) * get_b_to_a_rate(k, K)
-        
-        true_rates.append(
-            gen_to_lams(A_k).reshape(1, -1)
-        )
-    
-    return true_rates
-
-
-def simulate_ehrenfest_rates_v2(
-        get_a_to_b_rate, get_b_to_a_rate, M: int, K: int, omega
-    ):
-    
-    n = M + 1
-    true_rates = []
-    
-    for k in range(K):
-        
-        A_k = np.zeros((n, n))
-        
-        for i in range(n): # i = 0, 1, ..., M
-            if i >= 1:
-                A_k[i, i-1] = i * get_a_to_b_rate(k, K, omega[0])
-            if i < M:
-                A_k[i, i+1] = (M-i) * get_b_to_a_rate(k, K, omega[1])
+                A_k[i, i-1] = i * get_nu_k(k, K, omega[0], V_A)
+            if i < L:
+                A_k[i, i+1] = (L-i) * get_nu_k(k, K, omega[1], V_B)
         
         true_rates.append(
             gen_to_lams(A_k).reshape(1, -1)
