@@ -2,7 +2,7 @@
 
 """
 
-Parakeets state-space models.
+State-space models used in the Parakeets study.
 
 """
 
@@ -14,54 +14,26 @@ import numpy as np
 from particles import state_space_models as ssms
 from particles import distributions as dists
 
+from ctmc_modules.distributions import MultiDirac1D, IndepProdMultivariate
+
 from ctmc_modules.functions import (
-    gen_to_lams, lams_to_gen, gen_pos_to_lams_idx,
+    gen_to_lams, gen_pos_to_lams_idx,
     get_gamma_params_from_mean_var,
-    compute_transition_prob_matrix,
-    
+    compute_transition_prob_matrix
 )
-
-
-#### CUSTOM DISTS ####
-
-class MultiDirac1D(dists.ProbDist):
-    """ Dirac mass for 1D ndarray.
-        loc is of shape (k,) or (N, k).
-    """
-    
-    def __init__(self, loc):
-        if not isinstance(loc, np.ndarray):
-            raise ValueError("loc should be an np.ndarray.")
-        self.loc = loc
-        self.dim = self.loc.shape[-1]
-    
-    def rvs(self, size=None):
-        if len(self.loc.shape) > 1:
-            return self.loc.copy()
-        else:
-            N = 1 if size is None else size
-            return np.full((N, self.dim), self.loc.copy())
-    
-    def logpdf(self, x):
-        return np.where(
-            (x == self.loc).all(axis=1),
-            0.0, -np.inf
-        )
-    
-    def ppf(self, u):
-        return self.rvs(size=u.shape[0])
 
 
 
 #### PARAKEETS SSMS ####
 
 
-class ParakeetsSimpleSSM(ssms.StateSpaceModel):
-
-
+class ParakeetsSSM(ssms.StateSpaceModel):
+    
+    
     def __init__(self, *,
-            J: int = 1, n: int = 4, delta_t: float = 1, C: float = 1,
-            rates_of_interest: set, mu0, var0, reg_term: float = 1e-6,
+            n: int = 4, J: int, delta_t: float = 1, C: float = 1,
+            rates_of_interest: set, mu0, var0, reg_term: float = 1e-20,
+            beta_a, beta_b, fledging_years_norm: list[int],
             k_verbose: bool = False, k_verbose_interval: int = 20,
         ):
         
@@ -73,6 +45,7 @@ class ParakeetsSimpleSSM(ssms.StateSpaceModel):
         
         self.rates_of_interest = sorted(list(rates_of_interest))
         self.num_lams = len(rates_of_interest)
+        self.max_num_lams = self.n * (self.n - 1)
         self.lam_indices_of_interest = [
             gen_pos_to_lams_idx(p, q, self.n)
             for p, q in self.rates_of_interest
@@ -105,26 +78,29 @@ class ParakeetsSimpleSSM(ssms.StateSpaceModel):
             self.mu0, self.var0
         )
         
-        self.z0_loc = np.full(self.n, 1 / self.n)
-        
         self.reg_term = reg_term
+        
+        assert len(beta_a.shape) == 1 and beta_a.shape == beta_b.shape
+        self.beta_a = beta_a
+        self.beta_b = beta_b
+        self.num_detect_probs = self.beta_a.shape[0]
+        
+        assert len(fledging_years_norm) == self.J
+        self.fledging_years_norm = fledging_years_norm
         
         self.k_verbose = k_verbose
         self.k_verbose_interval = k_verbose_interval
     
     
-    def PX0(self):
-        return dists.StructDist({
-            "lams": dists.IndepProd(
-                *[dists.Gamma(a, b) for a, b in zip(self.a0, self.b0)]
-            ),
-            "z": MultiDirac1D(self.z0_loc)
-        })
-    
-    
-    def get_z_dist(self, lams, zp):
+    def get_z_dist(self, lams, zp, k: int):
         
         N = lams.shape[0] # Number of particles
+        
+        if zp is None: # k == 1
+            zp = np.broadcast_to(
+                np.array([0.25, 0.25, 0.25, 0.25, 0]),
+                (N, self.J, self.n + 1)
+            ).copy()
         
         lams = np.stack([
             lams[:, self.lam_idx_to_j[i]]
@@ -138,28 +114,94 @@ class ParakeetsSimpleSSM(ssms.StateSpaceModel):
             for i in range(N)
         ], axis=0)
         
-        z = P_k.transpose(0, 2, 1) @ zp
+        P_k = np.pad(P_k, ((0, 0), (0, 1), (0, 1)), mode='constant')
         
-        return MultiDirac1D(z)
+        z = np.matmul(
+            P_k.transpose(0, 2, 1)[:, None, :, :], zp[..., None]
+        ).squeeze(-1)
+        
+        z = z / z.sum(axis=-1, keepdims=True)
+        
+        z_pb = np.array([1, 0, 0, 0, 0])
+        z_nf = np.array([0, 0, 0, 0, 1])
+        z[:, k < self.fledging_years_norm, :] = z_nf
+        z[:, k == self.fledging_years_norm, :] = z_pb
+        
+        return IndepProdMultivariate(*[
+            MultiDirac1D(loc=z[:, j]) for j in range(self.J)
+        ])
+    
+    
+    def PX0(self):
+        
+        return dists.StructDist({
+            
+            "p": dists.IndepProd(*[
+                dists.Beta(self.beta_a[i], self.beta_b[i])
+                for i in range(self.num_detect_probs)
+            ]),
+            
+            "lams": dists.IndepProd(
+                *[dists.Gamma(a, b) for a, b in zip(self.a0, self.b0)]
+            ),
+            
+            "z": dists.Cond(
+                lambda x: self.get_z_dist(x["lams"], None, 1),
+                dim=(self.J, self.n + 1)
+            )
+            
+        })
     
     
     def PX(self, t, xp):
         
-        alpha = xp ** 2 / self.tv
-        beta  = xp / self.tv + self.reg_term # Forces beta != 0
+        k = t + 1
+        
+        alpha = xp["lams"] ** 2 / self.tv
+        beta  = xp["lams"] / self.tv + self.reg_term # Forces beta != 0
         
         return dists.StructDist({
+            
+            "p": MultiDirac1D(loc=xp["p"]),
+            
             "lams": dists.IndepProd(*[
                 dists.Gamma(alpha[:, l], beta[:, l])
                 for l in range(self.num_lams)
             ]),
-            "z": dists.Cond(lambda x: self.get_z_dist(x["lams"], xp["z"]))
+            
+            "z": dists.Cond(
+                lambda x: self.get_z_dist(x["lams"], xp["z"], k),
+                dim=(self.J, self.n + 1)
+            )
+            
         })
+    
+    
+    def get_obs_probs_vector(self, z_j, p_k):
+        
+        N = z_j.shape[0]
+        
+        return np.concatenate((
+            z_j[:, :3] * p_k,
+            (1 - (z_j[:, :3] * p_k).sum(axis=1))[:, None],
+            np.zeros((N, 1))
+        ), axis=1)
     
     
     def PY(self, t, xp, x):
         
-        pass
-
+        if self.k_verbose and t % self.k_verbose_interval == 0:
+            print("k:", t+1)
+        
+        k = t + 1
+        z = x["z"]
+        p_k = x["p"]
+        
+        return dists.IndepProd(*[
+            dists.Categorical(z[:, j])
+            if k <= self.fledging_years_norm[j] else
+            dists.Categorical(self.get_obs_probs_vector(z[:, j], p_k))
+            for j in range(self.J)
+        ])
 
 

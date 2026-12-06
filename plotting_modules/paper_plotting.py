@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 
 from plotting_modules.plotting_config import (
-    PLOTS_ROOT_DIR, TEXTWIDTH_IN, FONT_SIZE, TICK_FONT_SIZE
+    PAPER_PLOTS_ROOT_DIR, TEXTWIDTH_IN, FONT_SIZE, TICK_FONT_SIZE
 )
 
 from plotting_modules.plotting_helper_functions import (
@@ -26,11 +26,9 @@ from ctmc_modules.functions import get_p_q_from_lam_col_name
 
 #### CONSTANTS ####
 
-PAPER_PLOTS_ROOT_DIR = PLOTS_ROOT_DIR / "paper_plots"
 SS1_PLOTS_ROOT_DIR = PAPER_PLOTS_ROOT_DIR / "ss1"
 SS2_PLOTS_ROOT_DIR = PAPER_PLOTS_ROOT_DIR / "ss2"
 
-PAPER_PLOTS_ROOT_DIR.mkdir(exist_ok=True, parents=True)
 SS1_PLOTS_ROOT_DIR.mkdir(exist_ok=True, parents=True)
 SS2_PLOTS_ROOT_DIR.mkdir(exist_ok=True, parents=True)
 

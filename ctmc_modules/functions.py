@@ -225,7 +225,7 @@ def run_particle_filter(*,
     Inputs
     ------
     ctmc_ssm: CTMC state-space model as a Python object.
-    data: a list of length K+1 containing the data/observations.
+    data: a list of length K containing the data/observations.
     N: number of particles in the particle filter.
     k_series: [1, 2, ..., K-1, K], a list, NumPy 1D ndarray, etc.
     qs: NumPy ndarray of shape (Q,) containing Q quantiles to compute, each
@@ -318,8 +318,8 @@ def run_particle_smoother(
         pf, M: int, k_series, quantiles=None, lam_coords=None
     ):
     """
-    Runs the O(M) MCMC backward sampling particle smoother.
-    Returns the smooth trajectories and quantiles.
+    Runs the O(M) MCMC FFBS particle smoother. Returns the smoothing
+    trajectories and quantiles.
     """
     
     if quantiles is None:
