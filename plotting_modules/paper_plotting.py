@@ -12,6 +12,7 @@ Plot generation for the paper.
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
+import seaborn as sns
 
 from plotting_modules.plotting_config import (
     PAPER_PLOTS_ROOT_DIR, TEXTWIDTH_IN, FONT_SIZE, TICK_FONT_SIZE
@@ -554,4 +555,60 @@ def plot_data(*,
     fig.savefig(plot_path, bbox_inches="tight")
     plt.close(fig)
 
+
+def plot_corr_and_2d_kde_contour_sidebyside(*,
+        corr, time_series, X1, X2, W=None, k: int,
+        X1_label: str, X2_label: str, if_ehrenfest: bool = False,
+        fig_size_scalar: float = 0.5
+    ):
+    """ Weighted 2D KDE contour plot. """
+    
+    if not if_ehrenfest:
+        # Convert X1 and X2 labels from L_p_q to Latex expression
+        X1_label, _ = get_latex_rate_symbol(
+            *get_p_q_from_lam_col_name(X1_label)
+        )
+        X2_label, _ = get_latex_rate_symbol(
+            *get_p_q_from_lam_col_name(X1_label)
+        )
+    else:
+        # V_A, V_B to Latex expressions
+        X1_label = rf"$V^{{({X1_label[-1]})}}$"
+        X2_label = rf"$V^{{({X2_label[-1]})}}$"
+    
+    fig, (ax1, ax2) = plt.subplots(1, 2, width_ratios=[3, 1], figsize=(
+        fig_size_scalar * TEXTWIDTH_IN, fig_size_scalar * TEXTWIDTH_IN
+    ))
+    
+    ## Left: correlation over time ##
+    
+    ax1.plot(corr, time_series, color="mediumorchid")
+    ax1.set_xlabel("time")
+    ax1.set_ylabel("correlation")
+    
+    ## Right: 2D KDE contour plot ##
+    
+    sns.kdeplot(
+        x=X1,
+        y=X2,
+        weights=W,
+        fill=True,
+        levels=15,
+        cmap="viridis",
+        ax=ax2,
+    )
+    
+    ax2.set_xlabel(X1_label)
+    ax2.set_ylabel(X2_label)
+    
+    apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
+    
+    if not if_ehrenfest:
+        ss_plots_root_dir = SS1_PLOTS_ROOT_DIR
+    else:
+        ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
+    
+    plot_path = ss_plots_root_dir / f"corr_2d_kde_k{k}.pdf"
+    fig.savefig(plot_path, bbox_inches="tight")
+    plt.close(fig)
 

@@ -19,6 +19,7 @@ from particles import distributions as dists
 
 from ctmc_modules.functions import (
     weighted_quantile,
+    weighted_correlation,
     get_gamma_params_from_mean_var,
     lams_idx_to_gen_pos,
     get_default_rw_initial_config,
@@ -123,6 +124,22 @@ def run_particle_filter_bv(*,
         dask="parallelized",
         output_dtypes=[float],
     ).assign_coords(quantile=qs).rename("Bootstrap PF Quantiles")
+    
+    
+    ## Compute correlations between volumes over time ##
+    
+    ds_boot["X_corr"] = xr.apply_ufunc(
+        weighted_correlation,
+        ds_boot["X"].sel(volume="V_A"),
+        ds_boot["X"].sel(volume="V_B"),
+        ds_boot["W"],
+        input_core_dims=[["particle"], ["particle"], ["weight"]],
+        output_core_dims=[],
+        vectorize=True,
+        dask="parallelized",
+        output_dtypes=[float],
+    ).rename("Rate correlations")
+    
     
     return ds_boot, pf_boot if also_return_pf_boot else ds_boot
 

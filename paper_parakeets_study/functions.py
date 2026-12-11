@@ -15,9 +15,11 @@ import pandas as pd
 
 import particles
 from particles import state_space_models as ssms
+from particles.distributions import Categorical
 
 from ctmc_modules.functions import (
-    get_k_series, get_time_series, weighted_quantile
+    get_k_series, get_time_series, weighted_quantile,
+    gen_to_lams, compute_transition_prob_matrix
 )
 
 from paper_parakeets_study.parakeets_config import (
@@ -152,16 +154,6 @@ def run_particle_filter(*,
     
     ds_boot = xr.Dataset({
         
-        'p': xr.DataArray(
-            np.stack([pf_boot.hist.X[k-1]["p"] for k in k_series]),
-            dims=("k", "particle", "p_state"),
-            coords={
-                "k": k_series,
-                "p_state": ["p_PB", "p_B", "p_NB"],
-            },
-            name="Bootstrap PF p"
-        ),
-        
         'lams': xr.DataArray(
             np.stack([pf_boot.hist.X[k-1]["lams"] for k in k_series]),
             dims=("k", "particle", "lam"),
@@ -204,18 +196,6 @@ def run_particle_filter(*,
     
     ### Calculate quantiles and add into ds_boot ###
     
-    ds_boot["p_quantiles"] = xr.apply_ufunc(
-        weighted_quantile,
-        ds_boot["p"],
-        ds_boot["W"],
-        input_core_dims=[["particle"], ["weight"]],
-        output_core_dims=[["quantile"]],
-        vectorize=True,
-        kwargs={"quantiles": qs},
-        dask="parallelized",
-        output_dtypes=[float],
-    ).assign_coords(quantile=qs).rename("p quantiles")
-    
     ds_boot["lams_quantiles"] = xr.apply_ufunc(
         weighted_quantile,
         ds_boot["lams"],
@@ -242,8 +222,9 @@ def run_particle_filter(*,
             output_dtypes=[float],
         ).assign_coords(quantile=qs).rename("z quantiles")
     
-    
-    return ds_boot, pf_boot if also_return_pf_boot else ds_boot
+    if also_return_pf_boot:
+        return ds_boot, pf_boot
+    return ds_boot
 
 
 def run_particle_smoother(*,
@@ -296,7 +277,10 @@ def run_particle_smoother(*,
     }
 
 
-def generate_group_results(run_params_dict: dict, ignore_smoothing: bool):
+def generate_group_results(
+        run_params_dict: dict, ignore_smoothing: bool,
+        inferred_detect_probs: np.ndarray
+    ):
     """ Generates and returns the results of a group of runs.
         Skip smoothing if ignore_smoothing.
     """
@@ -308,10 +292,6 @@ def generate_group_results(run_params_dict: dict, ignore_smoothing: bool):
     n = 4 # Not counting the non-fledged state (state 5)
     J = extraction["J"]
     delta_t = 1 # years; data was obtained yearly
-    
-    rates_of_interest = {
-        (1, 2), (1, 4), (2, 3), (2, 4), (3, 2), (3, 4)
-    }
     
     fledging_years_norm = extraction["fledging_years_norm"]
     
@@ -340,14 +320,12 @@ def generate_group_results(run_params_dict: dict, ignore_smoothing: bool):
         C = run_params_dict["C"][run_idx]
         mu0 = run_params_dict["mu0"][run_idx]
         var0 = run_params_dict["var0"][run_idx]
-        beta_a = run_params_dict["beta_a"][run_idx]
-        beta_b = run_params_dict["beta_b"][run_idx]
         N = run_params_dict["N"][run_idx]
         
         parakeets_ssm = ParakeetsSSM(
             n=n, J=J, delta_t=delta_t, C=C,
-            rates_of_interest=rates_of_interest,
-            mu0=mu0, var0=var0, beta_a=beta_a, beta_b=beta_b,
+            mu0=mu0, var0=var0,
+            inferred_detect_probs=inferred_detect_probs,
             fledging_years_norm=fledging_years_norm,
             k_verbose=True, k_verbose_interval=5
         )
@@ -381,4 +359,94 @@ def generate_group_results(run_params_dict: dict, ignore_smoothing: bool):
     
     
     return group_results
+
+
+def simulate_const_rates_parakeets_study(*,
+        mu: np.ndarray, K: int, rates_of_interest: set = None
+    ):
+    
+    n = 4
+    
+    if rates_of_interest is None:
+        rates_of_interest = {
+            (1, 2), (1, 4), (2, 3), (2, 4), (3, 2), (3, 4)
+        }
+    
+    true_rates = []
+    
+    for k in range(1, K+1):
+        
+        A_k = np.zeros((n, n))
+        
+        for i, (p, q) in enumerate(rates_of_interest):
+            A_k[p-1, q-1] = mu[i]
+        
+        true_rates.append(gen_to_lams(A_k).reshape(1, -1))
+    
+    return true_rates
+
+
+def simulate_data_parakeets_study(*,
+        true_rates: list, J: int, p_detect: np.ndarray,
+        fledging_years_norm: np.ndarray = None
+    ):
+    """ Simulates data for the Parakeets study. Assumes parakeets begin at
+        k == 1 as either pure breeders (PB) or non-fledged (NF), based on
+        fledging_years_norm. I.e., each element must be >= 1.
+        
+        Note: PB = 0; B = 1; NB = 2; NS/D = 3; NF = 4, where NF is NOT a state
+        in the CTMC.
+        
+        y_k represents data; z_k, just in this function, represents the true
+        underlying states of the parakeets. State 3 corresponds with not seen
+        in the data and deceased in a parakeet's true underlying state space.
+    """
+    
+    if fledging_years_norm is None:
+        fledging_years_norm = np.full(J, 1)
+    
+    assert p_detect.shape == (3,) and ((p_detect >= 0) & (p_detect <= 1)).all()
+    
+    n = 4
+    delta_t = 1
+    K = len(true_rates)
+    
+    I = np.eye(n + 1)
+    
+    ## k == 1 ##
+    
+    y_k = np.atleast_1d(np.where(fledging_years_norm == 1, 0, 4))
+    data = [y_k]
+    z_k = y_k.copy()
+    
+    ## 2 <= k <= K ##
+    
+    for k in range(2, K+1):
+        
+        P_k = compute_transition_prob_matrix(
+            true_rates[k-1].reshape(-1), n, delta_t
+        )
+        P_k = np.pad(P_k, ((0, 1), (0, 1)), mode="constant")
+        
+        z_k = np.array([
+            4 if k < fledging_years_norm[j] else
+            0 if k == fledging_years_norm[j] else
+            Categorical(P_k[z_k[j]]).rvs()[0]
+            for j in range(J)
+        ])
+        
+        y_k = np.array([
+            z_k[j] if k <= fledging_years_norm[j] else # 0 or 4
+            Categorical(np.concat([
+                I[z_k[j]][:3] * p_detect, # seen and PB, B, or NB
+                (1 - (I[z_k[j]][:3] * p_detect).sum())[None], # p_NS
+                np.zeros((1,)) # p_NF == 0
+            ])).rvs()[0]
+            for j in range(J)
+        ])
+        
+        data.append(y_k[None, :])
+    
+    return data
+
 

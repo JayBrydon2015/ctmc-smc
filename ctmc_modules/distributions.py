@@ -40,6 +40,10 @@ class MultiDirac1D(ProbDist):
     def dim(self):
         return self.loc.shape[-1]
     
+    @property
+    def dtype(self):
+        return self.loc.dtype
+    
     def rvs(self, size=None):
         if len(self.loc.shape) > 1:
             return self.loc.copy()
@@ -65,22 +69,23 @@ class IndepProdMultivariate(ProbDist):
     ----------
     dists: list of `ProbDist` objects
         The probability distributions of each component
-    
-
     """
     
-    def __init__(self, *dists):
+    def __init__(self, *dists, dtype=None):
         self.dists = dists
         self.dim = len(dists)
         self.dist_dim = self.dists[0].dim
         if not all(d.dim == self.dist_dim for d in self.dists):
-            # Not sure if this is actually necessary
+            # Not sure if this is necessary
             # Could be generalised so the dists can have different dims
             raise ValueError("Each distribution should have the same dim.")
-        if all(d.dtype == DiscreteDist.dtype for d in dists):
-            self.dtype = DiscreteDist.dtype
+        if dtype is None:
+            if all(d.dtype == DiscreteDist.dtype for d in dists):
+                self.dtype = DiscreteDist.dtype
+            else:
+                self.dtype = ProbDist.dtype
         else:
-            self.dtype = ProbDist.dtype
+            self.dtype = dtype
     
     def logpdf(self, x):
         return sum(

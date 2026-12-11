@@ -28,23 +28,38 @@ from ctmc_modules.functions import (
 
 
 class ParakeetsSSM(ssms.StateSpaceModel):
+    """ State-space model for Parakeets study.
     
+    Parameters
+    ----------
+    J: number of Parakeets in dataset.
+    delta_t: time between observations. Observations were yearly, so delta_t
+        is 1 by default.
+    C: transition variance scalar of the CTMC transition rates (see self.PX).
+    rates_of_interest: a set containing elements (p, q), each representing
+        a transition rate to be inferred.
+    
+    
+    """
     
     def __init__(self, *,
-            n: int = 4, J: int, delta_t: float = 1, C: float = 1,
-            rates_of_interest: set, mu0, var0, reg_term: float = 1e-20,
-            beta_a, beta_b, fledging_years_norm: list[int],
-            k_verbose: bool = False, k_verbose_interval: int = 20,
+            J: int, delta_t: float = 1, C: float = 1, mu0, var0,
+            inferred_detect_probs: np.ndarray,
+            fledging_years_norm: np.ndarray = None,
+            z_dtype: str = "float16", reg_term: float = 1e-20,
+            k_verbose: bool = False, k_verbose_interval: int = 5,
         ):
         
+        self.n = 4
         self.J = J
-        self.n = n
         self.delta_t = delta_t
         self.C = C
         self.tv = self.delta_t * self.C
         
-        self.rates_of_interest = sorted(list(rates_of_interest))
-        self.num_lams = len(rates_of_interest)
+        self.rates_of_interest = sorted([
+            (1, 2), (1, 4), (2, 3), (2, 4), (3, 2), (3, 4)
+        ])
+        self.num_lams = len(self.rates_of_interest)
         self.max_num_lams = self.n * (self.n - 1)
         self.lam_indices_of_interest = [
             gen_pos_to_lams_idx(p, q, self.n)
@@ -80,12 +95,18 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         
         self.reg_term = reg_term
         
-        assert len(beta_a.shape) == 1 and beta_a.shape == beta_b.shape
-        self.beta_a = beta_a
-        self.beta_b = beta_b
-        self.num_detect_probs = self.beta_a.shape[0]
+        self.z_dtype = z_dtype
+        self.p_detect = inferred_detect_probs.astype(self.z_dtype)
+        self.using_inferred_p = True
         
-        assert len(fledging_years_norm) == self.J
+        if fledging_years_norm is None:
+            # All parakeets begin as pure breeders at k == 1
+            fledging_years_norm = np.full(self.J, 1)
+        else:
+            assert (
+                fledging_years_norm.ndim == 1 and
+                fledging_years_norm.shape[0] == self.J
+            )
         self.fledging_years_norm = fledging_years_norm
         
         self.k_verbose = k_verbose
@@ -98,9 +119,9 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         
         if zp is None: # k == 1
             zp = np.broadcast_to(
-                np.array([0.25, 0.25, 0.25, 0.25, 0]),
+                np.array([0.25, 0.25, 0.25, 0.25, 0], dtype=self.z_dtype),
                 (N, self.J, self.n + 1)
-            ).copy()
+            )
         
         lams = np.stack([
             lams[:, self.lam_idx_to_j[i]]
@@ -117,29 +138,27 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         P_k = np.pad(P_k, ((0, 0), (0, 1), (0, 1)), mode='constant')
         
         z = np.matmul(
-            P_k.transpose(0, 2, 1)[:, None, :, :], zp[..., None]
+            P_k.transpose(0, 2, 1)[:, None, :, :], zp[..., None],
+            dtype=self.z_dtype
         ).squeeze(-1)
         
         z = z / z.sum(axis=-1, keepdims=True)
         
-        z_pb = np.array([1, 0, 0, 0, 0])
-        z_nf = np.array([0, 0, 0, 0, 1])
+        z_pb = np.array([1, 0, 0, 0, 0], dtype=self.z_dtype)
+        z_nf = np.array([0, 0, 0, 0, 1], dtype=self.z_dtype)
         z[:, k < self.fledging_years_norm, :] = z_nf
         z[:, k == self.fledging_years_norm, :] = z_pb
         
+        assert z.dtype == self.z_dtype
+        
         return IndepProdMultivariate(*[
             MultiDirac1D(loc=z[:, j]) for j in range(self.J)
-        ])
+        ], dtype=self.z_dtype)
     
     
     def PX0(self):
         
         return dists.StructDist({
-            
-            "p": dists.IndepProd(*[
-                dists.Beta(self.beta_a[i], self.beta_b[i])
-                for i in range(self.num_detect_probs)
-            ]),
             
             "lams": dists.IndepProd(
                 *[dists.Gamma(a, b) for a, b in zip(self.a0, self.b0)]
@@ -147,7 +166,7 @@ class ParakeetsSSM(ssms.StateSpaceModel):
             
             "z": dists.Cond(
                 lambda x: self.get_z_dist(x["lams"], None, 1),
-                dim=(self.J, self.n + 1)
+                dim=(self.J, self.n + 1), dtype=self.z_dtype
             )
             
         })
@@ -162,8 +181,6 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         
         return dists.StructDist({
             
-            "p": MultiDirac1D(loc=xp["p"]),
-            
             "lams": dists.IndepProd(*[
                 dists.Gamma(alpha[:, l], beta[:, l])
                 for l in range(self.num_lams)
@@ -171,36 +188,34 @@ class ParakeetsSSM(ssms.StateSpaceModel):
             
             "z": dists.Cond(
                 lambda x: self.get_z_dist(x["lams"], xp["z"], k),
-                dim=(self.J, self.n + 1)
+                dim=(self.J, self.n + 1), dtype=self.z_dtype
             )
             
         })
     
     
-    def get_obs_probs_vector(self, z_j, p_k):
-        
+    def get_obs_probs_vector(self, z_j):
         N = z_j.shape[0]
-        
-        return np.concatenate((
-            z_j[:, :3] * p_k,
-            (1 - (z_j[:, :3] * p_k).sum(axis=1))[:, None],
+        return np.concatenate([
+            z_j[:, :3] * self.p_detect,
+            (1 - (z_j[:, :3] * self.p_detect).sum(axis=1))[:, None],
             np.zeros((N, 1))
-        ), axis=1)
+        ], axis=1)
     
     
     def PY(self, t, xp, x):
         
-        if self.k_verbose and t % self.k_verbose_interval == 0:
-            print("k:", t+1)
-        
         k = t + 1
-        z = x["z"]
-        p_k = x["p"]
+        
+        if self.k_verbose and (t) % self.k_verbose_interval == 0:
+            print("k:", k)
         
         return dists.IndepProd(*[
-            dists.Categorical(z[:, j])
+            dists.Categorical(x["z"][:, j].astype(np.float64))
             if k <= self.fledging_years_norm[j] else
-            dists.Categorical(self.get_obs_probs_vector(z[:, j], p_k))
+            dists.Categorical(
+                self.get_obs_probs_vector(x["z"][:, j]).astype(np.float64)
+            )
             for j in range(self.J)
         ])
 

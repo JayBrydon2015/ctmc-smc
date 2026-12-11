@@ -179,6 +179,27 @@ def get_cat_dist(P_k, y_i):
     return dists.Categorical(P_k[:, y_i])
 
 
+def weighted_correlation(X1, X2, W):
+    """ Compute weighted correlation between X1 and X2 with weights W. """
+    
+    # Normalise weights
+    W = np.array(W) / np.sum(W)
+    
+    # Weighted means
+    mu1 = np.sum(W * X1)
+    mu2 = np.sum(W * X2)
+    
+    # Weighted covariance
+    cov = np.sum(W * (X1 - mu1) * (X2 - mu2))
+    
+    # Weighted variances
+    var1 = np.sum(W * (X1 - mu1)**2)
+    var2 = np.sum(W * (X2 - mu2)**2)
+    
+    # Compute and return correlation
+    return cov / np.sqrt(var1 * var2)
+
+
 def weighted_quantile(values, weights, quantiles):
     """ Calculates weighted quantiles using linear interpolation.
     
@@ -311,6 +332,26 @@ def run_particle_filter(*,
         output_dtypes=[float],
     ).assign_coords(quantile=qs).rename("Bootstrap PF Quantiles")
     
+    
+    #### If # of rates == 2, compute correlation between them ####
+    
+    if len(ds_boot["X"].coords["lam"].values) == 2:
+        
+        lams = ds_boot["X"].coords["lam"].values
+        
+        ds_boot["X_corr"] = xr.apply_ufunc(
+            weighted_correlation,
+            ds_boot["X"].sel(lam=lams[0]),
+            ds_boot["X"].sel(lam=lams[1]),
+            ds_boot["W"],
+            input_core_dims=[["particle"], ["particle"], ["weight"]],
+            output_core_dims=[],
+            vectorize=True,
+            dask="parallelized",
+            output_dtypes=[float],
+        ).rename("Rate correlations")
+    
+    
     return ds_boot, pf_boot if also_return_pf_boot else ds_boot
 
 
@@ -337,6 +378,7 @@ def run_particle_smoother(
     
     # Return as xr.DataArray if lam_coords provided
     if lam_coords is not None:
+        
         smooth_quantiles = xr.DataArray(
             smooth_quantiles,
             dims=("k", "lam", "quantile"),

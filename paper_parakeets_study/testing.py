@@ -2,94 +2,80 @@
 
 """
 
-Generate results for parakeets study.
+Testing.
 
 """
 
 
-#### IMPORTS ####
-
 import numpy as np
 
-from paper_parakeets_study.functions import generate_group_results
-
-from paper_parakeets_study.plotting_functions import band_plots_fs_one_run
-
-
-#### Run parameters ####
-
-IGNORE_SMOOTHING = True
-
-N_GLOB = 10000
-
-mu0 = np.array([0.5, 0.1, 0.5, 0.1, 0.5, 0.1])
-var0 = np.array([0.25, 0.01, 0.25, 0.01, 0.25, 0.01])
-
-beta_a = np.array([3, 3, 3])
-beta_b = np.array([2, 2, 2])
-
-run_params_dict = {
-    "N":      [N_GLOB, ],
-    "C":      [0.1,    ],
-    "mu0":    [mu0,    ],
-    "var0":   [var0,   ],
-    "beta_a": [beta_a, ],
-    "beta_b": [beta_b, ],
-}
-
-num_runs = len(run_params_dict["N"])
-assert all(len(value) == num_runs for value in run_params_dict.values())
-
-
-#### Generate group results ####
-
-group_results = generate_group_results(
-    run_params_dict, ignore_smoothing=IGNORE_SMOOTHING
+from ctmc_modules.functions import (
+    get_k_series, get_time_series, make_true_rates_dataframe
 )
 
+from paper_parakeets_study.functions import (
+    simulate_const_rates_parakeets_study,
+    simulate_data_parakeets_study,
+    run_particle_filter
+)
 
-#### Filtering and smoothing band plots: transition rates ####
+from paper_parakeets_study.parakeets_ssms import ParakeetsSSM
 
-for run_idx in range(num_runs):
-    
-    ## Filtering ##
-    
-    band_plots_fs_one_run(
-        quantiles=group_results[run_idx]["ds_boot"]["lams_quantiles"],
-        time_series=group_results[run_idx]["time_series"],
-        if_smoothing=False, if_detection_probs=False
-    )
-    
-    ## Smoothing ##
-    
-    if not IGNORE_SMOOTHING:
-    
-        band_plots_fs_one_run(
-            quantiles=group_results[run_idx]["smooth_quantiles"]["lams"],
-            time_series=group_results[run_idx]["time_series"],
-            if_smoothing=True, if_detection_probs=False
-        )
+from plotting_modules.simple_plotting import (
+    plot_ess, plot_central_90_bandplots
+)
 
+N = 20000
 
-#### Filtering and smoothing band plots: detection probabilities ####
+n = 4
+J = 5000
+delta_t = 1
+C = 0.01
+mu = np.array([1, 0.1, 1, 0.1, 1, 0.1])
+K = 21
+k_series = get_k_series(K)
+time_series = get_time_series(delta_t, k_series)
 
-for run_idx in range(num_runs):
-    
-    ## Filtering ##
-    
-    band_plots_fs_one_run(
-        quantiles=group_results[run_idx]["ds_boot"]["p_quantiles"],
-        time_series=group_results[run_idx]["time_series"],
-        if_smoothing=False, if_detection_probs=True
-    )
-    
-    ## Smoothing ##
-    
-    if not IGNORE_SMOOTHING:
-    
-        band_plots_fs_one_run(
-            quantiles=group_results[run_idx]["smooth_quantiles"]["p"],
-            time_series=group_results[run_idx]["time_series"],
-            if_smoothing=True, if_detection_probs=True
-        )
+mu0 = mu.copy()
+var0 = np.array([0.25, 0.01, 0.25, 0.01, 0.25, 0.01])
+
+p_detect = np.array([1, 1, 1])
+
+# Half have fledging year k=1, half have fledging year k=2
+fledging_years_norm = np.concat(
+    [np.full(J // 2, 1), np.full(J // 2 + J % 2, 2)]
+)
+
+true_rates = simulate_const_rates_parakeets_study(mu=mu, K=K)
+data = simulate_data_parakeets_study(
+    true_rates=true_rates, J=J, p_detect=p_detect,
+    fledging_years_norm=fledging_years_norm
+)
+true_rates_df = make_true_rates_dataframe(
+    true_rates=true_rates, n=n
+)
+
+parakeets_ssm = ParakeetsSSM(
+    J=J, C=C, mu0=mu0, var0=var0, inferred_detect_probs=p_detect,
+    fledging_years_norm=fledging_years_norm, k_verbose=True
+)
+
+rates_of_interest = parakeets_ssm.rates_of_interest
+true_rates_df = true_rates_df[[f"L_{p}_{q}" for p, q in rates_of_interest]]
+
+ds_boot, pf_boot = run_particle_filter(
+    parakeets_ssm=parakeets_ssm, data=data, N=N, k_series=k_series,
+    also_return_pf_boot=True
+)
+
+# %%
+
+#### Plotting ####
+
+plot_central_90_bandplots(
+    ds_boot["lams_quantiles"], true_rates_df, time_series
+)
+
+plot_ess(ds_boot["ESS"])
+
 

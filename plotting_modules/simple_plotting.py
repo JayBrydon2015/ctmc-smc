@@ -81,16 +81,16 @@ def plot_ess(ess):
     plt.show()
 
 
-def plot_central_90_bandplots(ds_filt, true_rates_df, time_series):
+def plot_central_90_bandplots(quantiles, true_rates_df, time_series):
     """ Plots the central 90% band plots of the (filtering) ensembles. """
     for lam in true_rates_df.columns:
         
         p, q = get_p_q_from_lam_col_name(lam)
         latex_rate_symbol, _ = get_latex_rate_symbol(p, q)
         
-        median = ds_filt["X_quantiles"].sel(lam=lam, quantile=0.5)
-        lq = ds_filt["X_quantiles"].sel(lam=lam, quantile=0.05)
-        uq = ds_filt["X_quantiles"].sel(lam=lam, quantile=0.95)
+        median = quantiles.sel(lam=lam, quantile=0.5)
+        lq = quantiles.sel(lam=lam, quantile=0.05)
+        uq = quantiles.sel(lam=lam, quantile=0.95)
         
         plt.plot(
             time_series, true_rates_df[lam].values,
