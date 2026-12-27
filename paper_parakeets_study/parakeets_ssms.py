@@ -36,11 +36,33 @@ class ParakeetsSSM(ssms.StateSpaceModel):
     delta_t: time between observations. Observations were yearly, so delta_t
         is 1 by default.
     C: transition variance scalar of the CTMC transition rates (see self.PX).
-    rates_of_interest: a set containing elements (p, q), each representing
-        a transition rate to be inferred.
-    
+    mu0: ndarray of shape (n, n) or (num_rates,) containing prior means of the
+        transition rates. If (n, n), the (p-1, q-1) entry corresponds the
+        transition rate from state p to state q. If (num_lams,), and if
+        num_lams < n * (n-1), the mu0[i] corresponds with transition rate
+        self.rates_of_interest[i] (see below). self.rates_of_interest contains
+        (p, q) tuples corresponding to the NON-ZERO transition rates that we
+        are interested in inferring.
+    var0: ndarray of shape (n, n) or (num_lams,), similar as above but instead
+        containing the prior variances. Note that because the prior is a
+        Gamma distribution, alpha and beta are calculated from mu0 and var0.
+    inferred_detect_probs: ndarray of shape (3,) containing the previously
+        estimated detection probabilities p_PB (probability a pure breeder
+        is detected in that year), p_B (similarly, but for a breeder), and
+        p_NB (similarly, but for a non-breeder).
+    fledging_years_norm: ndarray of shape (J,) containing the normalised
+        fledging years of each of the parakeets, the values being >= 1. I.e.,
+        fledging_years_norm[i] == k' means the parakeet has fledged and become
+        a pure breeder when k == k' (k-1 being the number of time steps since
+        the first observation at k==1).
+    z_dtype: data type of the state probabilities for each of the parakeets.
+    reg_term: stops division my 0 (see self.PX).
+    k_verbose: if True, print value of k in self.PY every k_verbose_interval
+        steps.
+    k_verbose_interval: number of steps between prints of k (see self.PY).
     
     """
+    
     
     def __init__(self, *,
             J: int, delta_t: float = 1, C: float = 1, mu0, var0,
@@ -100,7 +122,7 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         self.using_inferred_p = True
         
         if fledging_years_norm is None:
-            # All parakeets begin as pure breeders at k == 1
+            # Default: assumes all parakeets begin as pure breeders at k == 1
             fledging_years_norm = np.full(self.J, 1)
         else:
             assert (
@@ -118,6 +140,8 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         N = lams.shape[0] # Number of particles
         
         if zp is None: # k == 1
+            # This is likely not needed as all rows will be altered (see z_pb
+            # and z_nf below). Could just initialise zp with np.empty.
             zp = np.broadcast_to(
                 np.array([0.25, 0.25, 0.25, 0.25, 0], dtype=self.z_dtype),
                 (N, self.J, self.n + 1)
@@ -135,13 +159,18 @@ class ParakeetsSSM(ssms.StateSpaceModel):
             for i in range(N)
         ], axis=0)
         
+        # P_k shape (N, 4, 4) ==> shape (N, 5, 5), final row and column being
+        # just zeros, corresponding to jumps into or out of the non-fledged
+        # state, which are impossible when k > self.fledging_years_norm[j].
         P_k = np.pad(P_k, ((0, 0), (0, 1), (0, 1)), mode='constant')
         
+        # z = P_k.T @ zp
         z = np.matmul(
             P_k.transpose(0, 2, 1)[:, None, :, :], zp[..., None],
             dtype=self.z_dtype
         ).squeeze(-1)
         
+        # Make sure rows sum to 1
         z = z / z.sum(axis=-1, keepdims=True)
         
         z_pb = np.array([1, 0, 0, 0, 0], dtype=self.z_dtype)
@@ -151,6 +180,8 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         
         assert z.dtype == self.z_dtype
         
+        # Diracs as we don't want entries in z varying in the prior or in
+        # the transitions.
         return IndepProdMultivariate(*[
             MultiDirac1D(loc=z[:, j]) for j in range(self.J)
         ], dtype=self.z_dtype)
@@ -195,7 +226,11 @@ class ParakeetsSSM(ssms.StateSpaceModel):
     
     
     def get_obs_probs_vector(self, z_j):
-        N = z_j.shape[0]
+        N = z_j.shape[0] # Number of particles
+        # Result is of shape (N, 5). Each row looks like
+        # [prob. PB observed, p B observed, p NB obs., p not seen, 0].
+        # Final 0 is the prob. of not fledged, which is either 0 or 1, and is
+        # already handled in the if-else statement in self.PY.
         return np.concatenate([
             z_j[:, :3] * self.p_detect,
             (1 - (z_j[:, :3] * self.p_detect).sum(axis=1))[:, None],
@@ -210,6 +245,12 @@ class ParakeetsSSM(ssms.StateSpaceModel):
         if self.k_verbose and (t) % self.k_verbose_interval == 0:
             print("k:", k)
         
+        # If k < self.fledging_years_norm[j], we know parakeet is not fledged,
+        # and each row in x["z"][:, j] will be [0, 0, 0, 0, 1].
+        # if k == self.fledging_years_norm[j], we know parakeet is a pure
+        # breeder, and each row in x["z"][:, j] will be [1, 0, 0, 0, 0].
+        # See self.get_z_dist for more details on how z is computed.
+        # x["z"][:, j] is of shape (N, 5), N being the # of particles.
         return dists.IndepProd(*[
             dists.Categorical(x["z"][:, j].astype(np.float64))
             if k <= self.fledging_years_norm[j] else

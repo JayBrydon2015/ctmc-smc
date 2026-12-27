@@ -11,11 +11,7 @@ Functions for generating simple plots.
 
 import numpy as np
 import matplotlib.pyplot as plt
-
-from plotting_modules.plotting_helper_functions import (
-    get_latex_rate_symbol
-)
-
+from plotting_modules.plotting_helper_functions import get_latex_rate_symbol
 from ctmc_modules.functions import get_p_q_from_lam_col_name
 
 
@@ -42,10 +38,8 @@ def plot_true_rates(true_rates_df, time_series):
 def plot_data(*, data: list, time_series, n: int, J: int, J_max: int = 10):
     """ Generates a simple plot of the data (if J not too large). """
     if J <= J_max:
-        
         # Add 1 because the data is originally between 0 and n-1
         data_plot = np.vstack(data) + 1
-        
         fig, axes = plt.subplots(
             nrows=J,
             ncols=1,
@@ -53,16 +47,13 @@ def plot_data(*, data: list, time_series, n: int, J: int, J_max: int = 10):
             figsize=(8, 0.4 * n * J)
         )
         fig.suptitle("Random walker states over time", fontsize=14)
-        
         # Ensure axes is always iterable (important if J == 1)
         if J == 1:
             axes = [axes]
-        
         for j in range(J):
             axes[j].plot(time_series, data_plot[:, j])
             # axes[j].set_ylabel(f"RW {j+1}")
             axes[j].grid(True)
-        
         axes[-1].set_xlabel("time")
         plt.tight_layout()
         plt.show()
@@ -82,14 +73,15 @@ def plot_ess(ess):
 
 
 def plot_central_90_bandplots(quantiles, true_rates_df, time_series):
-    """ Plots the central 90% band plots of the (filtering) ensembles. """
+    """ Plots the central 90% band plots of the (filtering) particles. """
+    
     for lam in true_rates_df.columns:
         
         p, q = get_p_q_from_lam_col_name(lam)
         latex_rate_symbol, _ = get_latex_rate_symbol(p, q)
         
-        median = quantiles.sel(lam=lam, quantile=0.5)
         lq = quantiles.sel(lam=lam, quantile=0.05)
+        median = quantiles.sel(lam=lam, quantile=0.5)
         uq = quantiles.sel(lam=lam, quantile=0.95)
         
         plt.plot(
@@ -97,25 +89,19 @@ def plot_central_90_bandplots(quantiles, true_rates_df, time_series):
             label=f"True {latex_rate_symbol}",
             color='red', alpha=0.7
         )
-        
         plt.plot(
             time_series, median, color="green",
                 label="PF median", alpha=0.7
         )
-        
         plt.fill_between(
             time_series, y1=lq, y2=uq, color="green", alpha=0.3
         )
-        
         plt.xlabel("time")
         plt.ylabel(f"Value of {lam}")
-        
         plt.title(
-            f"Boot PF central 90% band plot: {latex_rate_symbol}"
+            f"Central 90% band plot: {latex_rate_symbol}"
         )
-        
         plt.legend()
-        
         plt.show()
 
 
@@ -126,27 +112,24 @@ def plot_central_90_bandplots_fs(*,
     Plots the central 90% band plots of the filtering and smoothing 5%,
     50% (median), and 95% quantiles.
     """
+    
     for lam_idx, lam in enumerate(true_rates_df.columns):
         
         p, q = get_p_q_from_lam_col_name(lam)
         latex_rate_symbol, _ = get_latex_rate_symbol(p, q)
         
-        # Filtering quantiles
-        filter_median = filt_quantiles.sel(lam=lam, quantile=0.5)
         filter_lq = filt_quantiles.sel(lam=lam, quantile=0.05)
+        filter_median = filt_quantiles.sel(lam=lam, quantile=0.5)
         filter_uq = filt_quantiles.sel(lam=lam, quantile=0.95)
         
-        # Smoothing quantiles
-        smooth_lq = smooth_quantiles[:, 0, lam_idx]
-        smooth_median = smooth_quantiles[:, 1, lam_idx]
-        smooth_uq = smooth_quantiles[:, 2, lam_idx]
+        smooth_lq = smooth_quantiles.sel(lam=lam, quantile=0.05)
+        smooth_median = smooth_quantiles.sel(lam=lam, quantile=0.5)
+        smooth_uq = smooth_quantiles.sel(lam=lam, quantile=0.95)
         
-        # Create side-by-side plots
-        fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+        fig, axes = plt.subplots(1, 2, figsize=(14, 5), sharey=True)
         
-        # --------------------
-        # Filtering
-        # --------------------
+        
+        ## Filtering ##
         axes[0].plot(
             time_series,
             true_rates_df[lam].values,
@@ -154,7 +137,6 @@ def plot_central_90_bandplots_fs(*,
             color="red",
             alpha=0.7
         )
-        
         axes[0].plot(
             time_series,
             filter_median,
@@ -162,7 +144,6 @@ def plot_central_90_bandplots_fs(*,
             label="PF median",
             alpha=0.7
         )
-        
         axes[0].fill_between(
             time_series,
             y1=filter_lq,
@@ -170,15 +151,12 @@ def plot_central_90_bandplots_fs(*,
             color="green",
             alpha=0.3
         )
-        
         axes[0].set_xlabel("time")
-        # axes[0].set_ylabel(f"Value of {lam}")
+        axes[0].set_ylabel("Rate")
         axes[0].set_title(f"Filtering: {latex_rate_symbol}")
         axes[0].legend()
         
-        # --------------------
-        # Smoothing
-        # --------------------
+        ## Smoothing ##
         axes[1].plot(
             time_series,
             true_rates_df[lam].values,
@@ -186,7 +164,6 @@ def plot_central_90_bandplots_fs(*,
             color="red",
             alpha=0.7
         )
-        
         axes[1].plot(
             time_series,
             smooth_median,
@@ -194,7 +171,6 @@ def plot_central_90_bandplots_fs(*,
             label="PS median",
             alpha=0.7
         )
-        
         axes[1].fill_between(
             time_series,
             y1=smooth_lq,
@@ -202,13 +178,10 @@ def plot_central_90_bandplots_fs(*,
             color="blue",
             alpha=0.3
         )
-        
         axes[1].set_xlabel("time")
-        # axes[1].set_ylabel(f"Value of {lam}")
         axes[1].set_title(f"Smoothing: {latex_rate_symbol}")
         axes[1].legend()
         
         plt.tight_layout()
         plt.show()
-
 

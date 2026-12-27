@@ -10,7 +10,6 @@ Functions for the paper simulation studies.
 #### IMPORTS ####
 
 import numpy as np
-
 from ctmc_modules.functions import (
     get_k_series, get_time_series,
     make_true_rates_dataframe,
@@ -18,27 +17,18 @@ from ctmc_modules.functions import (
     run_particle_filter,
     run_particle_smoother,
 )
-
-from ctmc_modules.ctmc_ssms import (
-    CTMC
-)
-
-from true_rates_data_simulation.true_rates_simulation_functions import (
+from ctmc_modules.ctmc_ssms import CTMC
+from ctmc_modules.transition_rates_simulation import (
     simulate_sigmoid_and_abrupt_rates,
     get_true_volumes,
     simulate_ehrenfest_rates
 )
-
-from true_rates_data_simulation.data_simulation_functions import (
-    simulate_data
-)
-
+from ctmc_modules.data_simulation import simulate_data
 from ctmc_modules.ehrenfest_functions_ssm import (
     run_particle_filter_bv,
     run_particle_smoother_bv,
     EhrenfestSSM_BV
 )
-
 
 
 #### FUNCTIONS ####
@@ -75,7 +65,7 @@ def generate_group_results(*,
         time_series = get_time_series(delta_t, k_series)
         
         
-        if if_ehrenfest: # Ehrenfest Simulation Study
+        if if_ehrenfest: # Ehrenfest model simulation study
             
             L = run_params_dict["L"][run_idx]
             n = L + 1
@@ -114,8 +104,7 @@ def generate_group_results(*,
             ### Simulate data ###
             
             data = simulate_data(
-                true_rates=true_rates, n=n, J=J, delta_t=delta_t,
-                y_init=y_init
+                true_rates=true_rates, n=n, delta_t=delta_t, y_init=y_init
             )
             
             
@@ -132,7 +121,7 @@ def generate_group_results(*,
             
             ### Run particle smoother ###
             
-            smooth_trajectories, smooth_quantiles = run_particle_smoother_bv(
+            ds_smooth = run_particle_smoother_bv(
                 pf_boot, M=N
             )
             
@@ -146,12 +135,11 @@ def generate_group_results(*,
                 "true_rates": true_rates,
                 "data": data,
                 "ds_boot": ds_boot,
-                "smooth_trajectories": smooth_trajectories,
-                "smooth_quantiles": smooth_quantiles
+                "ds_smooth": ds_smooth
             }
             
             
-        else: # 2-State CTMC Simulation Study
+        else: # 2-State CTMC simulation study
             
             n = 2
             
@@ -176,8 +164,7 @@ def generate_group_results(*,
             ### Simulate data ###
             
             data = simulate_data(
-                true_rates=true_rates, n=n, J=J, delta_t=delta_t,
-                y_init=y_init
+                true_rates=true_rates, n=n, delta_t=delta_t, y_init=y_init
             )
             
             
@@ -201,7 +188,7 @@ def generate_group_results(*,
             
             ### Run particle smoother ###
             
-            smooth_trajectories, smooth_quantiles = run_particle_smoother(
+            ds_smooth = run_particle_smoother(
                 pf=pf_boot, M=N, k_series=k_series,
                 lam_coords=ds_boot["X"].coords["lam"].values
             )
@@ -215,8 +202,7 @@ def generate_group_results(*,
                 "true_rates_df": true_rates_df,
                 "data": data,
                 "ds_boot": ds_boot,
-                "smooth_trajectories": smooth_trajectories,
-                "smooth_quantiles": smooth_quantiles
+                "ds_smooth": ds_smooth
             }
     
     

@@ -12,22 +12,17 @@ Parakeets study functions.
 import numpy as np
 import xarray as xr
 import pandas as pd
-
 import particles
 from particles import state_space_models as ssms
 from particles.distributions import Categorical
-
 from ctmc_modules.functions import (
     get_k_series, get_time_series, weighted_quantile,
     gen_to_lams, compute_transition_prob_matrix
 )
-
 from paper_parakeets_study.parakeets_config import (
     PARAKEETS_DATASET_PATH, MIN_YEAR, MAX_YEAR
 )
-
 from paper_parakeets_study.parakeets_ssms import ParakeetsSSM
-
 
 
 #### Functions ####
@@ -416,7 +411,7 @@ def simulate_data_parakeets_study(*,
     ## k == 1 ##
     
     y_k = np.atleast_1d(np.where(fledging_years_norm == 1, 0, 4))
-    data = [y_k]
+    data = [y_k[None, :]]
     z_k = y_k.copy()
     
     ## 2 <= k <= K ##
@@ -448,5 +443,4 @@ def simulate_data_parakeets_study(*,
         data.append(y_k[None, :])
     
     return data
-
 

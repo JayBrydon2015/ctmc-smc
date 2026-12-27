@@ -11,9 +11,7 @@ Plotting functions for Parakeets study.
 
 import matplotlib.pyplot as plt
 import xarray as xr
-
 from ctmc_modules.functions import get_p_q_from_lam_col_name
-
 from plotting_modules.plotting_config import (
     PAPER_PLOTS_ROOT_DIR, TEXTWIDTH_IN, FONT_SIZE, TICK_FONT_SIZE
 )
@@ -26,7 +24,6 @@ from plotting_modules.plotting_helper_functions import (
 
 PARAKEETS_PLOTS_DIR = PAPER_PLOTS_ROOT_DIR / "parakeets"
 PARAKEETS_PLOTS_DIR.mkdir(exist_ok=True, parents=True)
-
 
 
 #### Plotting functions ####

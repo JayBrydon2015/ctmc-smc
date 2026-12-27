@@ -10,9 +10,7 @@ Generate results for parakeets study.
 #### IMPORTS ####
 
 import numpy as np
-
 from paper_parakeets_study.functions import generate_group_results
-
 from paper_parakeets_study.plotting_functions import band_plots_fs_one_run
 
 
@@ -93,24 +91,10 @@ for run_idx in range(num_runs):
             if_smoothing=True, if_detection_probs=True
         )
 
-
-#### ESS plot ####
-
-
-
-
-
-
-
-
-
 # %%
+#### ESS plot ####
 
 from plotting_modules.simple_plotting import plot_ess
 
 plot_ess(group_results[0]["ds_boot"]["ESS"])
-
-
-
-
 

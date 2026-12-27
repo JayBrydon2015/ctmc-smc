@@ -4,7 +4,7 @@
 
 Simulation Study #2: Ehrenfest Model
 
-Particle filtering and smoothing for inferring the box volumes over time.
+SMC for inferring the time-dependent box volumes.
 
 """
 
@@ -12,21 +12,17 @@ Particle filtering and smoothing for inferring the box volumes over time.
 #### IMPORTS ####
 
 import numpy as np
-
-from true_rates_data_simulation.true_rates_simulation_functions import (
+from ctmc_modules.transition_rates_simulation import (
     get_true_volumes,
     simulate_ehrenfest_rates
 )
-
 from ctmc_modules.functions import (
     get_k_series, get_time_series,
     make_true_rates_dataframe,
 )
-
 from paper_simulation_studies.functions import (
     generate_group_results
 )
-
 from plotting_modules.paper_plotting import (
     plot_volumes_and_true_rates,
     plot_filtering_or_smoothing_bandplots_all_runs,
@@ -39,11 +35,11 @@ from plotting_modules.paper_plotting import (
 PLOT_EXTRAS = False
 
 
-#### Box volume functions and parameters ####
+#### Box volume functions and run parameters ####
 
 def V_A(k, K):
     return np.ones_like(K) * (
-        (k <= K / 3) +
+        (k <= K / 3) * 1 +
         (k > 2 * K / 3) * 0.5 +
         (k > K / 3) * (k <= 2 * K / 3) * (1.5 - 1.5 * k / K)
     )
@@ -130,7 +126,7 @@ for run_idx in group_results.keys():
     )
     
     group_smooth_quantiles.append(
-        group_results[run_idx]["smooth_quantiles"]
+        group_results[run_idx]["ds_smooth"]["X_quantiles"]
     )
     
     group_time_series.append(
@@ -160,12 +156,12 @@ plot_filtering_or_smoothing_bandplots_all_runs(
 
 ### Plot state proportions (one run) ###
 
-idx = 1
+run_num = 2
 
 plot_state_proportions(
-    data=group_results[idx]["data"],
-    time_series=group_results[idx]["time_series"],
-    n=run_params_dict["L"][idx] + 1,
-    ss_num=2, run_num=idx+1
+    data=group_results[run_num-1]["data"],
+    time_series=group_results[run_num-1]["time_series"],
+    n=run_params_dict["L"][run_num-1] + 1,
+    ss_num=2, run_num=run_num
 )
 

@@ -4,31 +4,26 @@
 
 Simulation Study #1: Two-State CTMC
 
-Particle filtering and smoothing for inferring the Sigmoid & PWC transition
-rates.
-
 """
 
 
 #### IMPORTS ####
 
-from true_rates_data_simulation.true_rates_simulation_functions import (
+from ctmc_modules.transition_rates_simulation import (
     simulate_sigmoid_and_abrupt_rates
 )
-
 from ctmc_modules.functions import (
     get_k_series, get_time_series, make_true_rates_dataframe
 )
-
 from paper_simulation_studies.functions import (
     generate_group_results
 )
-
 from plotting_modules.paper_plotting import (
     plot_true_rates_ss1,
     plot_filtering_or_smoothing_bandplots_all_runs,
     plot_ess_sidebyside,
-    plot_state_proportions
+    plot_state_proportions,
+    plot_2d_kde_contour_3_lots
 )
 
 
@@ -37,7 +32,7 @@ from plotting_modules.paper_plotting import (
 PLOT_EXTRAS = False
 
 
-#### Define parameters used in each run ####
+#### Define parameters in each run ####
 
 n = 2
 
@@ -60,7 +55,7 @@ assert all(len(value) == num_runs for value in run_params_dict.values())
 
 #### Plot true rates ####
 
-if False:
+if True:
     
     K = 301
     delta_t = 0.01
@@ -94,7 +89,7 @@ for run_idx in group_results.keys():
     )
     
     group_smooth_quantiles.append(
-        group_results[run_idx]["smooth_quantiles"]
+        group_results[run_idx]["ds_smooth"]["X_quantiles"]
     )
     
     group_time_series.append(
@@ -124,28 +119,58 @@ plot_filtering_or_smoothing_bandplots_all_runs(
 
 #### Plot ESS side-by-side for two runs ####
 
-idx1 = 2
-idx2 = 3
+run_num1 = 3
+run_num2 = 4
 
 plot_ess_sidebyside(
-    ess1=group_results[idx1]["ds_boot"]["ESS"],
-    ess2=group_results[idx2]["ds_boot"]["ESS"],
-    time_series1=group_results[idx1]["time_series"],
-    time_series2=group_results[idx2]["time_series"],
+    ess1=group_results[run_num1-1]["ds_boot"]["ESS"],
+    ess2=group_results[run_num2-1]["ds_boot"]["ESS"],
+    time_series1=group_results[run_num1-1]["time_series"],
+    time_series2=group_results[run_num2-1]["time_series"],
     N1=N_GLOB, N2=N_GLOB, ss_num=1,
-    left_run_num=idx1+1, right_run_num=idx2+1,
-    left_run_title=rf"$C={{{run_params_dict['C'][idx1]}}}$",
-    right_run_title=rf"$C={{{run_params_dict['C'][idx2]}}}$",
+    left_run_num=run_num1, right_run_num=run_num2,
+    left_run_title=rf"$C={{{run_params_dict['C'][run_num1-1]}}}$",
+    right_run_title=rf"$C={{{run_params_dict['C'][run_num2-1]}}}$",
 )
 
 
-### Plot state proportions (one run) ###
+#### Plot state proportions (one run) ####
 
-idx = 2
+run_num = 3
 
 plot_state_proportions(
-    data=group_results[idx]["data"],
-    time_series=group_results[idx]["time_series"],
-    n=n, ss_num=1, run_num=idx+1
+    data=group_results[run_num-1]["data"],
+    time_series=group_results[run_num-1]["time_series"],
+    n=n, ss_num=1, run_num=run_num
+)
+
+
+#### 3x 2D KDE plots (one run) ####
+
+X1_label = "L_1_2"
+X2_label = "L_2_1"
+
+run_num = 3
+
+K = run_params_dict["K"][run_num-1]; assert K == 101
+k_series = get_k_series(K)
+k_list = [8, 13, 27] # k values corresponding to each plot
+
+plot_2d_kde_contour_3_lots(
+    X1=[
+        group_results[run_num-1]["ds_smooth"]["X"].sel(lam=X1_label, k=k)
+        for k in k_list
+    ],
+    X2=[
+        group_results[run_num-1]["ds_smooth"]["X"].sel(lam=X2_label, k=k)
+        for k in k_list
+    ],
+    W=None,
+    true_values=[
+        group_results[run_num-1]["true_rates_df"].iloc[k-1].values
+        for k in k_list
+    ],
+    X1_label=X1_label, X2_label=X2_label, k=k_list, run_num=run_num,
+    if_smoothing=True, if_ehrenfest=False
 )
 

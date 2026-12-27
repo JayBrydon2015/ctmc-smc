@@ -13,7 +13,6 @@ import numpy as np
 import xarray as xr
 import pandas as pd
 from scipy.linalg import expm # Matrix exponential
-
 import particles
 from particles import augmented_state_space_models as augssm
 from particles.collectors import Moments
@@ -345,9 +344,8 @@ def run_particle_filter(*,
             ds_boot["X"].sel(lam=lams[1]),
             ds_boot["W"],
             input_core_dims=[["particle"], ["particle"], ["weight"]],
-            output_core_dims=[],
+            output_core_dims=[[]],
             vectorize=True,
-            dask="parallelized",
             output_dtypes=[float],
         ).rename("Rate correlations")
     
@@ -360,24 +358,34 @@ def run_particle_smoother(
     ):
     """
     Runs the O(M) MCMC FFBS particle smoother. Returns the smoothing
-    trajectories and quantiles.
+    particles and quantiles in an xarray.Dataset.
     """
     
     if quantiles is None:
         quantiles = np.array([0.05, 0.50, 0.95])
     
     print("Beginning particle smoother.")
-    smooth_trajectories = pf.hist.backward_sampling_mcmc(M)
+    smooth_particles = pf.hist.backward_sampling_mcmc(M)
     print("Particle smoother finished.")
     print()
     
     smooth_quantiles = np.array([
         np.quantile(x, quantiles, axis=0)
-        for x in smooth_trajectories
+        for x in smooth_particles
     ]).transpose(0, 2, 1)
     
     # Return as xr.DataArray if lam_coords provided
     if lam_coords is not None:
+        
+        smooth_particles = xr.DataArray(
+            np.stack(smooth_particles),
+            dims=("k", "particle", "lam"),
+            coords={
+                "k": k_series,
+                "lam": lam_coords
+            },
+            name="Smoothing particles"
+        )
         
         smooth_quantiles = xr.DataArray(
             smooth_quantiles,
@@ -390,7 +398,9 @@ def run_particle_smoother(
             name="Smoothing quantiles"
         )
     
-    return smooth_trajectories, smooth_quantiles
+    return xr.Dataset({
+        "X": smooth_particles, "X_quantiles": smooth_quantiles
+    })
 
 
 def make_true_rates_dataframe(*,
@@ -428,5 +438,4 @@ def make_true_rates_dataframe(*,
     )
     
     return true_rates_df
-
 

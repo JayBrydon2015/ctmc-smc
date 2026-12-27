@@ -2,7 +2,7 @@
 
 """
 
-SSM and functions used in the second simulation study on an Ehrenfest model.
+SSM and functions used for the Ehrenfest model simulation study.
 
 """
 
@@ -11,12 +11,10 @@ SSM and functions used in the second simulation study on an Ehrenfest model.
 
 import numpy as np
 import xarray as xr
-
 import particles
 from particles import augmented_state_space_models as augssm
 from particles.collectors import Moments
 from particles import distributions as dists
-
 from ctmc_modules.functions import (
     weighted_quantile,
     weighted_correlation,
@@ -25,8 +23,7 @@ from ctmc_modules.functions import (
     get_default_rw_initial_config,
     compute_transition_prob_matrix,
     get_cat_dist,
-)   
-
+)
 
 
 #### EHRENFEST FUNCTIONS ####
@@ -67,8 +64,7 @@ def run_particle_filter_bv(*,
     
     fk_boot = augssm.AugmentedBootstrap(ssm=ehrenfest_ssm, data=data)
     pf_boot = particles.SMC(
-        fk=fk_boot, N=N,
-        resampling='stratified', 
+        fk=fk_boot, N=N, resampling='stratified', 
         store_history=True, collect=[Moments()]
     )
     print("Beginning the bootstrap particle filter.")
@@ -134,9 +130,8 @@ def run_particle_filter_bv(*,
         ds_boot["X"].sel(volume="V_B"),
         ds_boot["W"],
         input_core_dims=[["particle"], ["particle"], ["weight"]],
-        output_core_dims=[],
+        output_core_dims=[[]],
         vectorize=True,
-        dask="parallelized",
         output_dtypes=[float],
     ).rename("Rate correlations")
     
@@ -148,37 +143,49 @@ def run_particle_smoother_bv(
         pf, M: int, quantiles=None
     ):
     """
-    Runs the O(N_smooth) MCMC backward sampling particle smoother.
-    Returns the smooth trajectories and quantiles. For the Ehrenfest
-    SSM that tracks the container volumes.
+    Runs the O(N_smooth) FFBS particle smoother. Returns the smoothing
+    particles and quantiles in an xarray.Dataset.
+    
+    For the Ehrenfest model simulation study that infers the box volumes.
     """
     
     if quantiles is None:
         quantiles = np.array([0.05, 0.50, 0.95])
     
     print("Beginning particle smoother.")
-    smooth_trajectories = pf.hist.backward_sampling_mcmc(M)
+    smooth_particles = pf.hist.backward_sampling_mcmc(M)
     print("Particle smoother finished.")
     print()
     
-    smooth_quantiles = np.array([
-        np.quantile(x, quantiles, axis=0)
-        for x in smooth_trajectories
-    ]).transpose(0, 2, 1)
+    k_series = np.arange(1, len(smooth_particles) + 1)
     
+    smooth_particles = xr.DataArray(
+        np.stack(smooth_particles),
+        dims=("k", "particle", "volume"),
+        coords={
+            "k": k_series,
+            "volume": ["V_A", "V_B"]
+        },
+        name="Smoothing particles"
+    )
     
     smooth_quantiles = xr.DataArray(
-        smooth_quantiles,
+        np.array([
+            np.quantile(x, quantiles, axis=0)
+            for x in smooth_particles
+        ]).transpose(0, 2, 1),
         dims=("k", "volume", "quantile"),
         coords={
-            "k": np.arange(smooth_quantiles.shape[0]),
+            "k": k_series,
             "volume": ["V_A", "V_B"],
             "quantile": quantiles
         },
         name="Smoothing quantiles"
     )
     
-    return smooth_trajectories, smooth_quantiles
+    return xr.Dataset({
+        "X": smooth_particles, "X_quantiles": smooth_quantiles
+    })
 
 
 
@@ -189,28 +196,28 @@ class EhrenfestSSM_BV(augssm.AugmentedStateSpaceModel):
     r"""
         Ehrenfest state-space model - inferring the box volumes
         
-        An extension of the continuous-time Markov chain state-space model
-        for inferring the container volumes of an Ehrenfest model setup.
+        An extension of the CTMC state-space model for inferring the box
+        volumes in the Ehrenfest model simulation study.
         
         Inputs
         ------
-        L: number of total gas molecules in the containers.
+        L: number of total gas molecules.
         J: number of random walkers.
         delta_t: real time between observations.
-        C: transition variance multiplier.
+        C: transition variance scalar.
         omega: ndarray of shape (2,), used in the calculation of the
             transition rates.
         mu0: ndarray of shape (2,), the means of the prior distributions of
             the box volumes.
-        var0: ndarray of shape (2,), similar to above but the variance.
-        y_init: initial configuration of RWs (set to None or don't pass 
-            into initialisation if using the default).
+        var0: ndarray of shape (2,), similar to above but the variances.
+        y_init: initialisation of the random walkers at t_0. None if using
+            the default configuration.
         reg_term: a small constant added to beta in PX to ensure numerical
             stability. Stops beta from being too close to 0. Note that the
             mean of a Gamma distribution is alpha / beta.
-        k_verbose: if True and if t % px_verbose_int == 0, prints the value
-            of k in PY.
-        k_verbose_interval: interval between k-verbose prints.
+        k_verbose: if True and if (k - 1) % px_verbose_int == 0, prints the
+            value of k in self.PY.
+        k_verbose_interval: interval between k prints in self.PY.
     """
     
     def __init__(self, *,
@@ -222,7 +229,7 @@ class EhrenfestSSM_BV(augssm.AugmentedStateSpaceModel):
             mu0,
             var0,
             y_init = None,
-            reg_term: float = 1e-6,
+            reg_term: float = 1e-12,
             k_verbose: bool = False,
             k_verbose_interval: int = 20
         ):
@@ -293,16 +300,18 @@ class EhrenfestSSM_BV(augssm.AugmentedStateSpaceModel):
     
     def PY(self, t, xp, x, datap=None):
         
-        if self.k_verbose and t % self.k_verbose_interval == 0:
-            print("k:", t+1)
+        k = t + 1
+        
+        if self.k_verbose and (k - 1) % self.k_verbose_interval == 0:
+            print("k:", k)
+        
+        N = x.shape[0] # Number of PF particles
         
         if datap is None:
             datap = self.y_init
         else:
-            # (1, J) => (J,)
+            # datap.shape (1, J) ==> (J,)
             datap = datap.reshape(-1)
-        
-        N = x.shape[0] # Number of PF particles
         
         nu_k = self.omega / x
         
@@ -314,15 +323,9 @@ class EhrenfestSSM_BV(augssm.AugmentedStateSpaceModel):
         ], axis=1)
         
         P_k = np.stack([
-            compute_transition_prob_matrix(
-                lams_k[i],
-                self.n,
-                self.delta_t
-            )
+            compute_transition_prob_matrix(lams_k[i], self.n, self.delta_t)
             for i in range(N)
         ], axis=0)
         
-        return dists.IndepProd(
-            *[get_cat_dist(P_k, y_i) for y_i in datap]
-        )
+        return dists.IndepProd(*[get_cat_dist(P_k, y_i) for y_i in datap])
 

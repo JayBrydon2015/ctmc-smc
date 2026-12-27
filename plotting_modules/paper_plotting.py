@@ -10,18 +10,17 @@ Plot generation for the paper.
 #### IMPORTS ####
 
 import numpy as np
+from math import log10
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 from matplotlib.ticker import MultipleLocator
 import seaborn as sns
-
 from plotting_modules.plotting_config import (
     PAPER_PLOTS_ROOT_DIR, TEXTWIDTH_IN, FONT_SIZE, TICK_FONT_SIZE
 )
-
 from plotting_modules.plotting_helper_functions import (
     get_latex_rate_symbol, apply_font_sizes
 )
-
 from ctmc_modules.functions import get_p_q_from_lam_col_name
 
 
@@ -29,16 +28,15 @@ from ctmc_modules.functions import get_p_q_from_lam_col_name
 
 SS1_PLOTS_ROOT_DIR = PAPER_PLOTS_ROOT_DIR / "ss1"
 SS2_PLOTS_ROOT_DIR = PAPER_PLOTS_ROOT_DIR / "ss2"
-
 SS1_PLOTS_ROOT_DIR.mkdir(exist_ok=True, parents=True)
 SS2_PLOTS_ROOT_DIR.mkdir(exist_ok=True, parents=True)
 
 
-#### Simulation Study #1 Plotting Functions ####
+#### Plotting functions ####
 
 
 def plot_true_rates_ss1(true_rates_df, time_series, fig_size_scalar=0.72):
-    """Plot true rates of the first simulation study."""
+    """Plot true rates from the first simulation study."""
     
     lw=2
     alpha=1
@@ -49,13 +47,9 @@ def plot_true_rates_ss1(true_rates_df, time_series, fig_size_scalar=0.72):
     )
     
     ## Left plot: L_1_2 ##
-    
     left_col = true_rates_df.columns[0]
-    
     p, q = get_p_q_from_lam_col_name(left_col)
-    
     cur_color = "royalblue"
-    
     ax1.plot(
         time_series,
         true_rates_df[left_col],
@@ -66,20 +60,15 @@ def plot_true_rates_ss1(true_rates_df, time_series, fig_size_scalar=0.72):
         lw=lw,
         alpha=alpha
     )
-    
     ax1.set_xlabel("time")
     ax1.set_ylim(0, 5.5)
     ax1.set_yticks([0, 1, 2, 3, 4, 5])
     ax1.legend()
     
     ## Right plot: L_2_1 ##
-    
     right_col = true_rates_df.columns[1]
-    
     p, q = get_p_q_from_lam_col_name(right_col)
-    
     cur_color = "orange"
-    
     ax2.plot(
         time_series,
         true_rates_df[right_col],
@@ -90,13 +79,10 @@ def plot_true_rates_ss1(true_rates_df, time_series, fig_size_scalar=0.72):
         lw=lw,
         alpha=alpha
     )
-    
     ax2.set_xlabel("time")
     ax2.set_ylim(0, 5.5)
     ax2.set_yticks([0, 1, 2, 3, 4, 5])
     ax2.legend()
-    
-    ## Adjust and show overall plot ##
     
     apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
     
@@ -105,14 +91,10 @@ def plot_true_rates_ss1(true_rates_df, time_series, fig_size_scalar=0.72):
     plt.close(fig)
 
 
-
-#### Simulation Study #2 (Ehrenfest Model) Plotting Functions ####
-
-
 def plot_volumes_and_true_rates(
         *, true_rates_df, k_series, time_series, K, V_A, V_B
     ):
-    """Plot theoretical rates alongside the true rates."""
+    """Plot box volumes and true rates side-by-side (second SS)."""
     
     lw = 2
     alpha = 0.8
@@ -120,10 +102,8 @@ def plot_volumes_and_true_rates(
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(TEXTWIDTH_IN, 2))
 
     ## Left: box volumes ##
-    
     V_A_points = V_A(k_series, K)
     V_B_points = V_B(k_series, K)
-
     ax1.plot(
         time_series,
         V_A_points,
@@ -142,7 +122,6 @@ def plot_volumes_and_true_rates(
         ls=":",
         alpha=alpha
     )
-
     ax1.set_xlabel("time")
     ax1.set_ylabel("Volume")
     ax1.set_ylim(-0.05, 1.05)
@@ -150,18 +129,14 @@ def plot_volumes_and_true_rates(
     ax1.legend()
     
     ## Right: true transition rates ##
-    
     for col in true_rates_df.columns:
-        
         p, q = get_p_q_from_lam_col_name(col)
-        
         if p > q:
             cur_color = "orange"
             ls="--"
         else:
             cur_color = "royalblue"
             ls=":"
-        
         ax2.plot(
             time_series,
             true_rates_df[col],
@@ -173,9 +148,6 @@ def plot_volumes_and_true_rates(
             ls=ls,
             alpha=alpha
         )
-    
-    from matplotlib.lines import Line2D
-
     legend_handles = [
         Line2D(
             [0], [0],
@@ -194,9 +166,7 @@ def plot_volumes_and_true_rates(
             label=r"$\lambda^{p \to (p+1)}$"
         )
     ]
-    
     ax2.legend(handles=legend_handles)
-    
     ax2.set_ylim(bottom=0)
     ax2.set_xlabel("time")
     ax2.set_ylabel("Rate")
@@ -207,10 +177,6 @@ def plot_volumes_and_true_rates(
     plot_path = SS2_PLOTS_ROOT_DIR / "true_volumes_and_rates.pdf"
     fig.savefig(plot_path, bbox_inches="tight")
     plt.close(fig)
-
-
-
-#### General plotting functions ####
 
 
 def plot_filtering_or_smoothing_bandplots_all_runs(*,
@@ -362,37 +328,26 @@ def plot_ess(*,
         ss_num: int, run_num: int
     ):
     """Plots filtering ESS over time."""
-    from math import log10
-    
     Y = int(log10(N))
     X = int(N / (10**Y))
-    
     fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN * fig_width_scaler, 1.4))
-    
     ax.plot(time_series, ess, color="red")
     ax.set_xlabel("time")
     ax.set_ylabel("ESS")
-    
     padding = 0.3 * 10**Y  # 5% of one tick interval
     ax.set_ylim(-padding, (X + 0.2) * 10**Y)
     ax.set_yticks(np.arange(0, X + 1, 2) * 10**Y)
     ax.set_yticklabels(range(0, X + 1, 2))
-    
     ax.text(
         0, 1.02, rf"$\times 10^{{{Y}}}$",
         transform=ax.transAxes,
         ha="left", va="bottom"
     )
-    
     apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
-    
     if ss_num == 1:
         ss_plots_root_dir = SS1_PLOTS_ROOT_DIR
-    elif ss_num == 2:
-        ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
     else:
-        raise ValueError("ss_num should be 1 or 2.")
-    
+        ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
     plot_path = ss_plots_root_dir / f"ess_run{run_num}.pdf"
     fig.savefig(plot_path, bbox_inches="tight")
     plt.close(fig)
@@ -404,11 +359,9 @@ def plot_ess_sidebyside(*,
         left_run_title: str, right_run_title: str
     ):
     """Plots two filtering ESS's over time side-by-side."""
-    from math import log10
     
     Y1 = int(log10(N1))
     X1 = int(N1 / (10**Y1))
-    
     Y2 = int(log10(N2))
     X2 = int(N2 / (10**Y2))
     
@@ -417,51 +370,38 @@ def plot_ess_sidebyside(*,
     )
     
     ## Left ESS: run_num1 ##
-    
     ax1.plot(time_series1, ess1, color="red")
     ax1.set_xlabel("time")
     ax1.set_ylabel("ESS")
-    
     ax1.set_ylim(-0.3 * 10**Y1, (X1 + 0.2) * 10**Y1)
     ax1.set_yticks(np.arange(0, X1 + 1, 2) * 10**Y1)
     ax1.set_yticklabels(range(0, X1 + 1, 2))
-    
     ax1.text(
         0, 1.02, rf"$\times 10^{{{Y1}}}$",
         transform=ax1.transAxes,
         ha="left", va="bottom"
     )
-    
     ax1.set_title(left_run_title)
     
     ## Right ESS: run_num2 ##
-    
     ax2.plot(time_series2, ess2, color="red")
     ax2.set_xlabel("time")
-    
     ax2.set_ylim(-0.3 * 10**Y2, (X2 + 0.2) * 10**Y2)
     ax2.set_yticks(np.arange(0, X2 + 1, 2) * 10**Y2)
     ax2.set_yticklabels(range(0, X2 + 1, 2))
-    
     ax2.text(
         0, 1.02, rf"$\times 10^{{{Y2}}}$",
         transform=ax2.transAxes,
         ha="left", va="bottom"
     )
-    
     ax2.set_title(right_run_title)
-    
-    ## Format and save plot ##
     
     apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
     
     if ss_num == 1:
         ss_plots_root_dir = SS1_PLOTS_ROOT_DIR
-    elif ss_num == 2:
-        ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
     else:
-        raise ValueError("ss_num should be 1 or 2.")
-    
+        ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
     plot_path = (
         ss_plots_root_dir / f"ess_runs_{left_run_num}_{right_run_num}.pdf"
     )
@@ -479,16 +419,14 @@ def plot_state_proportions(*,
         np.bincount(data_k.reshape(-1), minlength=n)
         for data_k in data
     ])
-    
     proportions = (
         counts /
         np.array([len(data_k.reshape(-1)) for data_k in data])[:, None]
     )
-    
-    fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN, 2.2))
-    
+    t_max = time_series[-1]
     labels = [f"{value + 1}" for value in range(n)]
     
+    fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN, 2.2))
     ax.stackplot(
         time_series,
         proportions.T,
@@ -497,23 +435,17 @@ def plot_state_proportions(*,
         edgecolor="white",
         linewidth=1
     )
-    
     ax.set_xlabel("time")
     ax.set_ylabel("Proportion")
-    
-    t_max = time_series[-1]
     ax.set_xlim(0, t_max)
-    
     ax.set_ylim(0, 1)
     ax.set_yticks([0.0, 0.5, 1.0])
-    
     ax.legend(
         ncols=n,
         title="State",
         loc="lower right",
         framealpha=0.5
     )
-    
     apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
     
     if ss_num == 1:
@@ -522,7 +454,6 @@ def plot_state_proportions(*,
         ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
     else:
         raise ValueError("ss_num should be 1 or 2.")
-    
     plot_path = ss_plots_root_dir / f"sp_run{run_num}.pdf"
     fig.savefig(plot_path, bbox_inches="tight")
     plt.close(fig)
@@ -537,11 +468,9 @@ def plot_data(*,
     data = np.vstack(data) + 1
     
     fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN * fig_width_scaler, 2))
-    
     ax.plot(time_series, data, color="blue")
     ax.set_xlabel("time")
     ax.set_ylabel("State")
-    
     apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
     
     if ss_num == 1:
@@ -550,18 +479,16 @@ def plot_data(*,
         ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
     else:
         raise ValueError("ss_num should be 1 or 2.")
-    
     plot_path = ss_plots_root_dir / f"data_run{run_num}.pdf"
     fig.savefig(plot_path, bbox_inches="tight")
     plt.close(fig)
 
 
-def plot_corr_and_2d_kde_contour_sidebyside(*,
-        corr, time_series, X1, X2, W=None, k: int,
-        X1_label: str, X2_label: str, if_ehrenfest: bool = False,
-        fig_size_scalar: float = 0.5
+def plot_2d_kde_contour(*,
+        X1, X2, W=None, X1_label: str, X2_label: str, k:int,
+        if_ehrenfest: bool = False, fig_size_scalar: float = 0.5
     ):
-    """ Weighted 2D KDE contour plot. """
+    """ 2D (weighted) KDE contour plot. """
     
     if not if_ehrenfest:
         # Convert X1 and X2 labels from L_p_q to Latex expression
@@ -569,45 +496,158 @@ def plot_corr_and_2d_kde_contour_sidebyside(*,
             *get_p_q_from_lam_col_name(X1_label)
         )
         X2_label, _ = get_latex_rate_symbol(
-            *get_p_q_from_lam_col_name(X1_label)
+            *get_p_q_from_lam_col_name(X2_label)
         )
     else:
         # V_A, V_B to Latex expressions
         X1_label = rf"$V^{{({X1_label[-1]})}}$"
         X2_label = rf"$V^{{({X2_label[-1]})}}$"
     
-    fig, (ax1, ax2) = plt.subplots(1, 2, width_ratios=[3, 1], figsize=(
+    fig, ax = plt.subplots(1, 1, figsize=(
         fig_size_scalar * TEXTWIDTH_IN, fig_size_scalar * TEXTWIDTH_IN
     ))
-    
-    ## Left: correlation over time ##
-    
-    ax1.plot(corr, time_series, color="mediumorchid")
-    ax1.set_xlabel("time")
-    ax1.set_ylabel("correlation")
-    
-    ## Right: 2D KDE contour plot ##
-    
     sns.kdeplot(
-        x=X1,
-        y=X2,
-        weights=W,
-        fill=True,
-        levels=15,
-        cmap="viridis",
-        ax=ax2,
+        x=X1, y=X2, weights=W, fill=True, levels=15,
+        cmap="Blues", alpha=1, ax=ax,
     )
-    
-    ax2.set_xlabel(X1_label)
-    ax2.set_ylabel(X2_label)
-    
+    ax.set_xlabel(X1_label)
+    ax.set_ylabel(X2_label)
+    ax.set_ylim(bottom=0)
+    ax.set_xlim(left=0)
     apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
     
     if not if_ehrenfest:
         ss_plots_root_dir = SS1_PLOTS_ROOT_DIR
     else:
         ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
+    plot_path = ss_plots_root_dir / f"2d_kde_k{k}.pdf"
+    fig.savefig(plot_path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_2d_kde_contour_3_lots(*,
+        X1: list, X2: list, W: list = None, true_values: list,
+        X1_label: str, X2_label: str, k: list[int], run_num: int,
+        if_smoothing: bool, if_ehrenfest: bool
+    ):
+    """
+    Three lots of 2D (weighted) KDEs, side-by-side.
     
+    Inputs
+    ------
+    X1/X2: list of length 3 containing the X1/X2 values.
+    W: list of length 3 containing the weights (None if no weights).
+    true_values: list of length 3 containing the true values.
+    X1_label/X2_label: "L_p_q" or "V_A"/"V_B" (for Ehrenfest model study).
+    k: list of length 3 containing the k values corresponding to each plot.
+    run_num: the run number.
+    if_smoothing: True if X1/X2 are smoothing values; False if filtering.
+    if_ehrenfest: True if Ehrenfest model study; False otherwise.
+    """
+    
+    if W is None:
+        W = [None for _ in range(len(k))]
+    assert len(X1) == len(X2) == len(W) == len(k)
+    if not if_ehrenfest:
+        # L_p_q to Latex expression
+        X1_label, _ = get_latex_rate_symbol(
+            *get_p_q_from_lam_col_name(X1_label)
+        )
+        X2_label, _ = get_latex_rate_symbol(
+            *get_p_q_from_lam_col_name(X2_label)
+        )
+    else:
+        # V_A, V_B to Latex expressions
+        X1_label = rf"$V^{{({X1_label[-1]})}}$"
+        X2_label = rf"$V^{{({X2_label[-1]})}}$"
+    
+    fig, axes = plt.subplots(1, 3, figsize=(
+        TEXTWIDTH_IN, TEXTWIDTH_IN / 3.5
+    ), sharex=True, sharey=True)
+    for i, ax in enumerate(axes):
+        sns.kdeplot(
+            x=X1[i], y=X2[i], weights=W[i], fill=True, levels=15,
+            cmap="Blues", alpha=1, ax=ax,
+        )
+        ax.scatter(
+            x=[true_values[i][0]], y=[true_values[i][1]], color="red",
+            alpha=0.7, marker="x", s=50, linewidths=1, zorder=5
+        )
+        ax.set_xlabel(X1_label)
+        ax.set_ylim(bottom=0)
+        ax.set_xlim(left=0)
+        ax.set_title(f"$k={k[i]}$")
+    axes[0].set_ylabel(X2_label)
+    apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
+    
+    if not if_ehrenfest:
+        ss_plots_root_dir = SS1_PLOTS_ROOT_DIR
+    else:
+        ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
+    smc_type = "smooth" if if_smoothing else "filt"
+    plot_path = (
+        ss_plots_root_dir /
+        f"2d_kde_{smc_type}_run{run_num}_k_{k[0]}_{k[1]}_{k[2]}.pdf"
+    )
+    fig.savefig(plot_path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_corr_and_2d_kde_contour_sidebyside(*,
+        corr, time_series, X1, X2, W=None, X1_label: str, X2_label: str,
+        k: int, if_ehrenfest: bool = False
+    ):
+    """
+    Correlations of lams/volumes over time & (weighted) 2D KDE
+    contour plot at k.
+    """
+    
+    if not if_ehrenfest:
+        # Convert X1 and X2 labels from L_p_q to Latex expression
+        X1_label, _ = get_latex_rate_symbol(
+            *get_p_q_from_lam_col_name(X1_label)
+        )
+        X2_label, _ = get_latex_rate_symbol(
+            *get_p_q_from_lam_col_name(X2_label)
+        )
+    else:
+        # V_A, V_B to Latex expressions
+        X1_label = rf"$V^{{({X1_label[-1]})}}$"
+        X2_label = rf"$V^{{({X2_label[-1]})}}$"
+    
+    fig, (ax1, ax2) = plt.subplots(1, 2, width_ratios=[1.6, 1], figsize=(
+        TEXTWIDTH_IN, TEXTWIDTH_IN / 3
+    ))
+    
+    ## Left: correlation over time ##
+    ax1.plot(time_series, corr, color="mediumorchid")
+    ax1.set_xlabel("time")
+    ax1.set_ylabel("linear correlation")
+    
+    ## Right: 2D KDE contour plot ##
+    sns.kdeplot(
+        x=X1,
+        y=X2,
+        weights=W,
+        fill=True,
+        levels=15,
+        cmap="Blues",
+        alpha=1,
+        ax=ax2,
+    )
+    ax2.set_xlabel(X1_label)
+    ax2.set_ylabel(X2_label)
+    
+    for ax in (ax1, ax2): ax.set_ylim(bottom=0)
+    ax1.set_xlim(time_series[0], time_series[-1])
+    ax2.set_xlim(left=0)
+    apply_font_sizes(fig, FONT_SIZE, TICK_FONT_SIZE)
+    plt.subplots_adjust(wspace=0.26)
+    
+    if not if_ehrenfest:
+        ss_plots_root_dir = SS1_PLOTS_ROOT_DIR
+    else:
+        ss_plots_root_dir = SS2_PLOTS_ROOT_DIR
     plot_path = ss_plots_root_dir / f"corr_2d_kde_k{k}.pdf"
     fig.savefig(plot_path, bbox_inches="tight")
     plt.close(fig)

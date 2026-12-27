@@ -2,7 +2,7 @@
 
 """
 
-Helper/extra functions used throughout the plotting code.
+Helper functions used in the plotting code.
 
 """
 
@@ -16,14 +16,6 @@ def get_latex_rate_symbol(p, q):
         Also returns the name of the rate, L_p_q.
     """
     return fr"$\lambda^{{{p} \to {q}}}$", f"L_{p}_{q}"
-
-
-def map_num_to_letter(num: int) -> str:
-    """ Maps 0 to 'A', 1 to 'B', 2 to 'C', up to 25 to 'Z'. """
-    if 0 <= num <= 25:
-        return chr(65 + num)
-    else:
-        raise ValueError("Input must be between 0 and 25 inclusive.")
 
 
 def apply_font_sizes(fig, font_size, tick_font_size):
@@ -44,5 +36,4 @@ def apply_font_sizes(fig, font_size, tick_font_size):
             for text in legend.get_texts():
                 text.set_fontsize(font_size)
             legend.get_title().set_fontsize(font_size)
-
 

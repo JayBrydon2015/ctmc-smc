@@ -10,9 +10,7 @@ Custom distributions.
 #### IMPORTS ####
 
 import numpy as np
-
 from particles.distributions import ProbDist, DiscreteDist
-
 
 
 #### Distributions ####
@@ -59,7 +57,7 @@ class MultiDirac1D(ProbDist):
 
 
 class IndepProdMultivariate(ProbDist):
-    """Product of independent multivariate distributions.
+    """ Product of independent multivariate distributions.
 
     The inputs/outputs of IndeProd are numpy ndarrays of shape (N, d, k), or
     (d, k), where d is the number of multivariate distributions that are
@@ -76,8 +74,6 @@ class IndepProdMultivariate(ProbDist):
         self.dim = len(dists)
         self.dist_dim = self.dists[0].dim
         if not all(d.dim == self.dist_dim for d in self.dists):
-            # Not sure if this is necessary
-            # Could be generalised so the dists can have different dims
             raise ValueError("Each distribution should have the same dim.")
         if dtype is None:
             if all(d.dtype == DiscreteDist.dtype for d in dists):
